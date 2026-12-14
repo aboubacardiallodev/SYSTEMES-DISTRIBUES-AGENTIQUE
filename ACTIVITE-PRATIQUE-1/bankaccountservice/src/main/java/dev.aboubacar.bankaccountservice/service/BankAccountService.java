@@ -1,18 +1,22 @@
 package dev.aboubacar.bankaccountservice.service;
 
-import dev.aboubacar.bankaccountservice.entite.BankAccount;
+import dev.aboubacar.bankaccountservice.dto.BankAccountCreateRequest;
+import dev.aboubacar.bankaccountservice.dto.BankAccountResponse;
+import dev.aboubacar.bankaccountservice.dto.BankAccountUpdateRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
 public interface BankAccountService {
 
-    List<BankAccount> bankAccounts();
+    List<BankAccountResponse> bankAccounts();
 
-    BankAccount saveBankAccount(BankAccount bankAccount);
+    BankAccountResponse saveBankAccount(@NotNull @Valid BankAccountCreateRequest bankAccount);
 
-    BankAccount getBankAccountById(String id);
+    BankAccountResponse getBankAccountById(String id);
 
-    void updateBankAccount(String id, BankAccount bankAccount);
+    void updateBankAccount(String id, @NotNull @Valid BankAccountUpdateRequest bankAccount);
 
     void deleteBankAccount(String id);
 }

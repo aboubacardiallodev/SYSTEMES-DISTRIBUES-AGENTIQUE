@@ -10,8 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = BankAccountServiceApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OpenApiDocumentationTest {
@@ -37,11 +36,27 @@ class OpenApiDocumentationTest {
 
         for (String operation : new String[]{collection + ".post", item + ".put"}) {
             assertEquals(true, JsonPath.read(document, operation + ".requestBody.required"));
-            assertEquals("#/components/schemas/BankAccount",
-                    JsonPath.read(document, operation + ".requestBody.content['application/json'].schema['$ref']"));
-            assertEquals("Invalid or missing request body",
+            assertEquals("Invalid or missing request body; field validation errors include an errors map",
                     JsonPath.read(document, operation + ".responses['400'].description"));
+            assertEquals("#/components/schemas/ValidationErrorResponse",
+                    JsonPath.read(document, operation + ".responses['400'].content['application/json'].schema['$ref']"));
         }
+        assertEquals("#/components/schemas/BankAccountCreateRequest",
+                JsonPath.read(document, collection + ".post.requestBody.content['application/json'].schema['$ref']"));
+        assertEquals("#/components/schemas/BankAccountUpdateRequest",
+                JsonPath.read(document, item + ".put.requestBody.content['application/json'].schema['$ref']"));
+        assertEquals("#/components/schemas/BankAccountResponse",
+                JsonPath.read(document, collection + ".post.responses['200'].content['application/json'].schema['$ref']"));
+        assertEquals("#/components/schemas/BankAccountResponse",
+                JsonPath.read(document, item + ".get.responses['200'].content['application/json'].schema['$ref']"));
+        assertEquals("#/components/schemas/BankAccountResponse",
+                JsonPath.read(document, collection + ".get.responses['200'].content['application/json'].schema.items['$ref']"));
+        java.util.Map<?, ?> createProperties = JsonPath.read(document, "$.components.schemas.BankAccountCreateRequest.properties");
+        java.util.Map<?, ?> updateProperties = JsonPath.read(document, "$.components.schemas.BankAccountUpdateRequest.properties");
+        assertTrue(!createProperties.containsKey("id"));
+        assertTrue(!createProperties.containsKey("createdAt"));
+        assertTrue(!updateProperties.containsKey("id"));
+        assertTrue(!updateProperties.containsKey("createdAt"));
         for (String operation : new String[]{item + ".put", item + ".delete"}) {
             assertEquals("id", JsonPath.read(document, operation + ".parameters[0].name"));
             assertEquals(true, JsonPath.read(document, operation + ".parameters[0].required"));
@@ -49,7 +64,13 @@ class OpenApiDocumentationTest {
                     JsonPath.read(document, operation + ".responses['500'].description"));
             assertTrue(JsonPath.read(document, operation + ".responses['200'].description").toString().contains("successfully"));
         }
-        assertTrue(JsonPath.read(document, item + ".put.description").toString().contains("non-null"));
+        java.util.List<String> required = JsonPath.read(document, "$.components.schemas.BankAccountUpdateRequest.required");
+        assertEquals(3, required.size());
+        assertTrue(required.containsAll(java.util.List.of("balance", "currency", "accountType")));
+        java.util.List<String> createRequired = JsonPath.read(document, "$.components.schemas.BankAccountCreateRequest.required");
+        assertEquals(3, createRequired.size());
+        assertTrue(createRequired.containsAll(java.util.List.of("balance", "currency", "accountType")));
+        assertTrue(JsonPath.read(document, item + ".put.description").toString().contains("required and non-null"));
     }
 
     @Test
@@ -63,11 +84,11 @@ class OpenApiDocumentationTest {
         HttpResponse<String> created = client.send(create, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, created.statusCode());
         String id = JsonPath.read(created.body(), "$.id");
-        assertTrue(!"client-id".equals(id));
+        assertFalse("client-id".equals(id));
 
         HttpRequest update = HttpRequest.newBuilder(URI.create(base + "/" + id))
                 .header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString("{\"balance\":250}"))
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"balance\":250,\"currency\":\"MAD\",\"accountType\":\"CURRENT_ACCOUNT\"}"))
                 .build();
         assertEquals(200, client.send(update, HttpResponse.BodyHandlers.ofString()).statusCode());
         HttpResponse<String> fetched = client.send(HttpRequest.newBuilder(URI.create(base + "/" + id)).GET().build(),

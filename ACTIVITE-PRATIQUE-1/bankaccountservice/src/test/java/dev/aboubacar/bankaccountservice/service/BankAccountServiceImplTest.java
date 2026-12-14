@@ -1,13 +1,18 @@
 package dev.aboubacar.bankaccountservice.service;
 
+import dev.aboubacar.bankaccountservice.dto.BankAccountCreateRequest;
+import dev.aboubacar.bankaccountservice.dto.BankAccountResponse;
+import dev.aboubacar.bankaccountservice.dto.BankAccountUpdateRequest;
 import dev.aboubacar.bankaccountservice.entite.BankAccount;
 import dev.aboubacar.bankaccountservice.enums.AccountType;
+import dev.aboubacar.bankaccountservice.mapper.BankAccountMapper;
 import dev.aboubacar.bankaccountservice.repository.BankAccountRepository;
 import dev.aboubacar.bankaccountservice.service.BankAccountService;
 import dev.aboubacar.bankaccountservice.service.impl.BankAccountServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 
 import java.util.Date;
 import java.util.List;
@@ -27,7 +32,7 @@ class BankAccountServiceImplTest {
     @BeforeEach
     void setUp() {
         repository = mock(BankAccountRepository.class);
-        service = new BankAccountServiceImpl(repository);
+        service = new BankAccountServiceImpl(repository, Mappers.getMapper(BankAccountMapper.class));
     }
 
     @Test
@@ -36,28 +41,34 @@ class BankAccountServiceImplTest {
         when(repository.findAll()).thenReturn(List.of(account));
         when(repository.findById("account-1")).thenReturn(Optional.of(account));
 
-        assertEquals(List.of(account), service.bankAccounts());
-        assertSame(account, service.getBankAccountById("account-1"));
+        BankAccountResponse expected = new BankAccountResponse("account-1", null, null, null, null);
+        assertEquals(List.of(expected), service.bankAccounts());
+        assertEquals(expected, service.getBankAccountById("account-1"));
     }
 
     @Test
     void createsAccountWithGeneratedId() {
-        BankAccount account = BankAccount.builder().id("client-id").build();
-        when(repository.save(account)).thenReturn(account);
+        BankAccountCreateRequest request = new BankAccountCreateRequest(150.0, "MAD", AccountType.CURRENT_ACCOUNT);
+        when(repository.save(any(BankAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertSame(account, service.saveBankAccount(account));
-        assertDoesNotThrow(() -> UUID.fromString(account.getId()));
-        assertNotEquals("client-id", account.getId());
-        verify(repository).save(account);
+        long before = System.currentTimeMillis();
+        BankAccountResponse response = service.saveBankAccount(request);
+        long after = System.currentTimeMillis();
+        assertDoesNotThrow(() -> UUID.fromString(response.id()));
+        assertNotNull(response.createdAt());
+        assertTrue(response.createdAt().getTime() >= before && response.createdAt().getTime() <= after);
+        assertEquals(150.0, response.balance());
+        assertEquals("MAD", response.currency());
+        assertEquals(AccountType.CURRENT_ACCOUNT, response.accountType());
+        verify(repository).save(any(BankAccount.class));
     }
 
     @Test
-    void updatesOnlyNonNullMutableFields() {
+    void updatesMutableFields() {
         Date createdAt = new Date(123456L);
         BankAccount existing = BankAccount.builder().id("account-1").createdAt(createdAt)
                 .balance(100.0).currency("MAD").accountType(AccountType.CURRENT_ACCOUNT).build();
-        BankAccount update = BankAccount.builder().id("ignored").createdAt(new Date())
-                .balance(250.0).accountType(AccountType.SAVING_ACCOUNT).build();
+        BankAccountUpdateRequest update = new BankAccountUpdateRequest(250.0, "EUR", AccountType.SAVING_ACCOUNT);
         when(repository.findById("account-1")).thenReturn(Optional.of(existing));
 
         service.updateBankAccount("account-1", update);
@@ -65,14 +76,10 @@ class BankAccountServiceImplTest {
         assertEquals("account-1", existing.getId());
         assertEquals(createdAt, existing.getCreatedAt());
         assertEquals(250.0, existing.getBalance());
-        assertEquals("MAD", existing.getCurrency());
+        assertEquals("EUR", existing.getCurrency());
         assertEquals(AccountType.SAVING_ACCOUNT, existing.getAccountType());
         verify(repository).save(existing);
 
-        service.updateBankAccount("account-1", BankAccount.builder().currency("EUR").build());
-        assertEquals("EUR", existing.getCurrency());
-        assertEquals(250.0, existing.getBalance());
-        assertEquals(AccountType.SAVING_ACCOUNT, existing.getAccountType());
     }
 
     @Test
@@ -88,7 +95,7 @@ class BankAccountServiceImplTest {
 
         for (Runnable operation : List.<Runnable>of(
                 () -> service.getBankAccountById("missing"),
-                () -> service.updateBankAccount("missing", new BankAccount()),
+                () -> service.updateBankAccount("missing", new BankAccountUpdateRequest(100.0, "MAD", AccountType.CURRENT_ACCOUNT)),
                 () -> service.deleteBankAccount("missing"))) {
             RuntimeException exception = assertThrows(RuntimeException.class, operation::run);
             assertEquals("Bank account with id missing not found", exception.getMessage());

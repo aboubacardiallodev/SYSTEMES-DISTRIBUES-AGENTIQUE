@@ -13,6 +13,7 @@ import java.util.UUID;
 
 @SpringBootApplication
 public class BankAccountServiceApplication {
+
     public static void main(String[] args) {
         SpringApplication.run(BankAccountServiceApplication.class, args);
     }
